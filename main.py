@@ -64,14 +64,17 @@ def make_edition(db, start, end, history_start, relevant, topics, scopes, source
             "demo": synthetic, "current_count": len(for_week), "analytics": stats, "briefing": report,
             "selected": selected, "evidence": evidence, "news": developments, "markets": indicators,
             "context_coverage": context,
-            "commentary_label": "Synthetic editorial example" if synthetic else "AI-generated commentary"}
+            "commentary_label": ("Synthetic editorial example" if synthetic else
+                                 "AI-generated commentary" if report["picks"] else "Based on topic counts")}
 
 
 def store_edition(db, edition):
     row = db.execute("SELECT payload FROM editions WHERE end=?", (edition["end"],)).fetchone()
     if row:
         prior = json.loads(row[0])
-        if prior["briefing"]["executive"] and not edition["briefing"]["executive"]:
+        if (prior["briefing"]["picks"] and not edition["briefing"]["picks"]) or (
+            prior["briefing"]["executive"] and not edition["briefing"]["executive"]
+        ):
             LOG.warning("Original edition retained because generated commentary is unavailable")
             return
         formerly_complete = {source for source, state in prior["analytics"]["coverage"].items()
@@ -140,12 +143,18 @@ def run_live(db, args, window_start, start, end, settings, topics, sources):
     prompt = load("classify.txt", "prompts")
     if stage in ("all", "classify"):
         allowance = llm.remaining
+        cost_allowance = llm.cost_limit
         if stage == "all":
             llm.remaining = max(0, allowance - allowance // 4)
+            if cost_allowance is not None:
+                llm.cost_limit = cost_allowance * 0.75
         before = llm.remaining
-        classify(db, paper_records, topics, llm, settings["llm"], prompt, str(window_start), str(end))
+        classification_start = start if args.classify_latest_week else window_start
+        classify(db, paper_records, topics, llm, settings["llm"], prompt, str(classification_start), str(end))
         llm.remaining = allowance - (before - llm.remaining)
+        llm.cost_limit = cost_allowance
     if stage == "classify":
+        llm.report_usage()
         return
     relevant = classified_papers(db, paper_records, topics, llm, prompt, settings["relevance_threshold"])
     if stage == "analyze":
@@ -156,6 +165,7 @@ def run_live(db, args, window_start, start, end, settings, topics, sources):
         edition = make_edition(db, start, end, window_start, relevant, topics, scopes, sources,
                                settings, llm, context)
         store_edition(db, edition)
+    llm.report_usage()
     if stage in ("all", "publish"):
         latest = db.execute("SELECT max(end) FROM editions").fetchone()[0]
         library = [p for p in relevant if latest and p["published"] <= latest]
@@ -173,11 +183,22 @@ def main(argv=None):
     parser.add_argument("--output", type=Path)
     parser.add_argument("--demo", action="store_true", help="Build isolated synthetic examples without networking")
     parser.add_argument("--no-llm", action="store_true", help="Reuse stored classifications and skip OpenAI calls")
+    parser.add_argument("--classification-limit", type=int, help="Override the number of classification attempts")
+    parser.add_argument("--classify-latest-week", action="store_true", help="Classify papers from the reporting week only")
+    parser.add_argument("--llm-budget-usd", type=float, help="Limit estimated OpenAI cost for this run")
     parser.add_argument("--dry-run", action="store_true", help="Show the execution plan without network or database writes")
     args = parser.parse_args(argv)
     if args.demo and args.stage != "all":
         parser.error("--demo builds all stages in memory")
     settings, topics, sources = (load(name) for name in ("settings.yaml", "topics.yaml", "sources.yaml"))
+    if args.classification_limit is not None:
+        if args.classification_limit < 0:
+            parser.error("--classification-limit must be nonnegative")
+        settings["llm"]["papers_per_run"] = args.classification_limit
+    if args.llm_budget_usd is not None:
+        if not 0 < args.llm_budget_usd < float("inf"):
+            parser.error("--llm-budget-usd must be positive and finite")
+        settings["llm"]["max_run_cost_usd"] = args.llm_budget_usd
     if "Other" not in topics:
         parser.error("config/topics.yaml requires the Other fallback topic")
     end = args.end or closed_week()

@@ -3,10 +3,15 @@
 <script type="application/json" id="{{ id }}">{{ spec | tojson }}</script>
 {% endmacro %}
 
+{% macro source_link(title, url, paper=false) %}
+{% if url %}<a href="{{ url }}"{% if paper %} target="_blank" rel="noopener noreferrer"{% endif %}>{{ title }}{% if paper %}<span class="visually-hidden"> (opens in a new tab)</span>{% endif %}</a>{% else %}{{ title }}{% endif %}
+{% endmacro %}
+
 {% macro citations(item, evidence) %}
 {% if item.refs %}<ul class="citations" aria-label="Sources">
 {% for ref in item.refs %}{% set source = evidence[ref] %}
-<li>{% if source.url %}<a href="{{ source.url }}">{{ source.title }}</a>{% else %}{{ source.title }}{% endif %}</li>
+{% set is_paper = source.kind == 'paper' or (ref.startswith('p') and ref[1:].isdigit()) %}
+<li>{{ source_link(source.title, (source | paper_link) if is_paper else source.url, is_paper) }}</li>
 {% endfor %}</ul>{% endif %}
 {% endmacro %}
 
@@ -28,15 +33,23 @@
 {% else %}<p class="muted">No labels available.</p>{% endif %}
 {% endmacro %}
 
-{% macro paper_card(paper, reason='', library=false) %}
+{% macro paper_card(paper, selection=none, library=false) %}
 <article class="paper"{% if library %} data-paper data-topic="{{ paper.primary_topic }}" data-status="{{ paper.status }}"{% endif %}>
-  <div class="paper-meta"><span class="label">{{ paper.primary_topic }}</span><span>{{ paper.status }} · <time datetime="{{ paper.published }}">{{ paper.published | human_date }}</time></span></div>
-  <h3>{% if paper.url %}<a href="{{ paper.url }}">{{ paper.title }}</a>{% else %}{{ paper.title }}{% endif %}</h3>
-  <p class="authors">{{ paper.authors | join(', ') or 'Authors unavailable' }}{% if paper.venue %} · {{ paper.venue }}{% endif %}</p>
-  {% if paper.summary %}<p>{{ paper.summary }}</p>{% endif %}
-  {% if reason %}<p class="reading-note"><strong>Why read it</strong> {{ reason }}</p>{% endif %}
-  {% if library %}
-    <p class="muted">{{ paper.classification }} · {{ paper.sources | join(', ') }}{% if paper.study_type != 'Unclear' %} · {{ paper.study_type }}{% endif %}</p>
+  <h3>{{ source_link(paper.title, paper | paper_link, true) }}</h3>
+  {% set publication_date = paper.venue_date or paper.published %}
+  <p class="authors">{{ paper.authors | join(', ') or 'Authors unavailable' }} · <time datetime="{{ publication_date }}">{{ publication_date | human_date }}</time> · {{ paper.venue or ('Preprint' if paper.status == 'Preprint' else 'Venue unavailable') }}</p>
+  <ul class="paper-tags" aria-label="Research topics">
+  {% for tag in ([paper.primary_topic] + (paper.secondary_topics | default([]))) | unique %}<li>{{ tag }}</li>{% endfor %}
+  </ul>
+  {% if selection %}
+    {% set question = selection.get('question') or paper.research_question %}
+    {% if question %}<p class="reading-note"><strong>Research question</strong> {{ question }}</p>
+    {% elif paper.summary %}<p class="reading-note"><strong>Research focus</strong> {{ paper.summary }}</p>{% endif %}
+    {% if selection.finding %}<p class="reading-note"><strong>Key finding</strong> {{ selection.finding }}</p>{% endif %}
+    {% if selection.reason %}<p class="reading-note"><strong>Why it matters</strong> {{ selection.reason }}</p>{% endif %}
+  {% elif library %}
+    {% if paper.summary %}<p>{{ paper.summary }}</p>{% endif %}
+    <p class="muted">{{ paper.classification }} · {{ paper.status }} · {{ paper.sources | join(', ') }}{% if paper.study_type != 'Unclear' %} · {{ paper.study_type }}{% endif %}</p>
     {% if paper.secondary_topics or paper.methodologies or paper.asset_classes or paper.research_question or paper.applications or paper.data_types %}
     <details><summary>Research details</summary><dl class="paper-details">
       {% for key, title in [('secondary_topics','Secondary topics'),('methodologies','Methods'),('asset_classes','Asset classes'),('data_types','Data'),('research_question','Research question'),('applications','Potential applications')] %}

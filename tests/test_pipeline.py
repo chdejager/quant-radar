@@ -22,6 +22,9 @@ def test_demo_and_dry_run_are_isolated(tmp_path):
     assert len(list((output / "editions").glob("*.html"))) == 3
     assert "All papers, figures, market observations and news examples are synthetic." in (
         output / "index.html").read_text()
+    for path in [output / "index.html", output / "library.html", *(output / "editions").glob("*.html")]:
+        assert 'target="_blank"' not in path.read_text()
+    assert 'class="briefing-themes"' in (output / "index.html").read_text()
 
 
 def test_live_fallback_and_failed_edition_preserve_publication(tmp_path, monkeypatch):
@@ -40,7 +43,7 @@ def test_live_fallback_and_failed_edition_preserve_publication(tmp_path, monkeyp
     import main as pipeline
     monkeypatch.setattr(pipeline, "load",
                         lambda name, folder="config": sources if name == "sources.yaml" else load(name, folder))
-    monkeypatch.delenv("FRED_API_KEY", raising=False)
+    monkeypatch.setenv("FRED_API_KEY", "")
     output = tmp_path / "site"
     db = tmp_path / "live.sqlite3"
     args = ["--no-llm", "--db", str(db), "--output", str(output)]
@@ -48,6 +51,9 @@ def test_live_fallback_and_failed_edition_preserve_publication(tmp_path, monkeyp
     homepage = (output / "index.html").read_bytes()
     assert b"Generated commentary is unavailable" in homepage
     assert b"Portfolio optimization with trading costs" in homepage
+    link = 'href="https://arxiv.org/abs/2511.01234" target="_blank" rel="noopener noreferrer"'
+    for path in ("index.html", "library.html", "editions/2025-11-23.html"):
+        assert link in (output / path).read_text()
     assert main([*args, "--end", "2025-11-30"]) == 1
     assert (output / "index.html").read_bytes() == homepage
     with closing(connect(db)) as conn:

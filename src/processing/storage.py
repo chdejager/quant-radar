@@ -6,7 +6,7 @@ import sqlite3
 import unicodedata
 from dataclasses import asdict, dataclass, field
 from datetime import date, datetime, timezone
-from urllib.parse import unquote, urlsplit
+from urllib.parse import quote, unquote, urlsplit
 
 
 def now():
@@ -36,6 +36,23 @@ def arxiv_key(value):
     return value if re.fullmatch(r"(?:\d{4}\.\d{4,5}|[a-z.-]+/\d{7})", value) else ""
 
 
+def paper_link(paper):
+    """Prefer a known open copy, including links derived from source identifiers."""
+    open_url = safe_url(paper.get("open_url"))
+    if open_url:
+        return open_url
+    arxiv = arxiv_key(paper.get("arxiv") or "")
+    if arxiv:
+        return f"https://arxiv.org/abs/{arxiv}"
+    url = safe_url(paper.get("url"))
+    if url and urlsplit(url).hostname not in {"openalex.org", "api.openalex.org"}:
+        return url
+    doi = doi_key(paper.get("doi") or "")
+    if re.fullmatch(r"10\.\d{4,9}/\S+", doi):
+        return "https://doi.org/" + quote(doi, safe="/")
+    return ""
+
+
 @dataclass
 class Paper:
     source: str
@@ -53,6 +70,7 @@ class Paper:
     categories: list[str] = field(default_factory=list)
     related_dois: list[str] = field(default_factory=list)
     retrieved: str = field(default_factory=now)
+    open_url: str = ""
 
 
 def connect(path):
@@ -98,7 +116,7 @@ def connect(path):
 
 
 def store_paper(db, paper, scope=None):
-    if not paper.source_id or not title_key(paper.title) or not safe_url(paper.url):
+    if not paper.source_id or not title_key(paper.title) or (paper.url and not safe_url(paper.url)):
         return False
     try:
         date.fromisoformat(paper.published)
@@ -156,11 +174,15 @@ def papers(db, scopes=None):
             paper[key] = next((p[key] for p in ranked if p[key]), paper[key])
         paper.update(
             id=paper_id,
+            open_url=next((p["open_url"] for p in ranked if safe_url(p.get("open_url"))), ""),
+            venue_date=next((p["published"] for p in ranked if p["venue"]), ranked[0]["published"]),
             published=min(p["published"] for p in versions),
             updated=max(p["updated"] for p in versions),
             retrieved=max(p["retrieved"] for p in versions),
             sources=sorted({p["source"] for p in versions}),
             categories=sorted({category for p in versions for category in p["categories"]}),
         )
+        if not paper_link(paper):
+            paper["url"] = next((url for p in ranked if (url := paper_link(p))), "")
         result.append(paper)
     return sorted(result, key=lambda p: (p["published"], p["id"]), reverse=True)

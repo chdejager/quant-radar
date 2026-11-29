@@ -10,6 +10,7 @@ from zoneinfo import ZoneInfo
 import plotly
 from jinja2 import Environment, FileSystemLoader, select_autoescape
 
+from src.processing.storage import paper_link
 from src.publishing import charts
 
 NAV = [
@@ -49,7 +50,8 @@ def render(base, output, editions, papers, topics, limit):
     edition = editions[0]
     env = Environment(loader=FileSystemLoader(base / "templates"), autoescape=select_autoescape(),
                       trim_blocks=True, lstrip_blocks=True)
-    env.filters.update(human_date=human_date, human_range=human_range, human_timestamp=human_timestamp)
+    env.filters.update(human_date=human_date, human_range=human_range, human_timestamp=human_timestamp,
+                       paper_link=paper_link)
     output = output.resolve()
     marker = ".quantradar-build"
     if output.exists() and (not output.is_dir() or (any(output.iterdir()) and not (output / marker).is_file())):

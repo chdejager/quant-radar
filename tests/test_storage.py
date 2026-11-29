@@ -1,4 +1,4 @@
-from src.processing.storage import Paper, arxiv_key, connect, papers, store_paper
+from src.processing.storage import Paper, arxiv_key, connect, paper_link, papers, store_paper
 
 
 def test_preprint_and_published_versions_are_linked():
@@ -44,3 +44,20 @@ def test_invalid_metadata_is_rejected():
         assert not store_paper(db, Paper("Source", "id", "Research", "2025", "https://example.org"))
         assert not store_paper(db, Paper("Source", "id", "Research", "2025-01-01", "javascript:alert(1)"))
         assert not papers(db)
+
+
+def test_paper_links_prefer_known_open_copies_and_accept_missing_sources():
+    with connect(None) as db:
+        store_paper(db, Paper("Crossref", "a", "Research title", "2025-01-02",
+                              "https://publisher.example/article", doi="10.1234/paper"))
+        store_paper(db, Paper("OpenAlex", "b", "Research title", "2025-01-03", "",
+                              open_url="https://repository.example/accepted.pdf"))
+        paper, = papers(db)
+        assert paper_link(paper) == "https://repository.example/accepted.pdf"
+        assert paper_link({"arxiv": "2501.01234", "url": "https://publisher.example/article"}) == (
+            "https://arxiv.org/abs/2501.01234"
+        )
+        assert paper_link({"doi": "10.1234/paper", "url": "https://openalex.org/W1"}) == "https://doi.org/10.1234/paper"
+        assert paper_link({"url": "https://openalex.org/W1"}) == ""
+        assert paper_link({"url": "javascript:alert(1)"}) == ""
+        assert store_paper(db, Paper("OpenAlex", "c", "A title without a link", "2025-01-03", ""))

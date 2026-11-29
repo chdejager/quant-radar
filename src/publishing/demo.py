@@ -9,31 +9,46 @@ from src.processing.storage import Paper, now, store_paper
 
 PROFILES = [
     ("Machine Learning & AI", "Comparing language models for earnings-call signals",
-     "Compares finance-tuned language models with sparse text baselines on simulated earnings-call transcripts.",
+     "Researchers compare finance-tuned language models with sparse text baselines on simulated earnings calls.",
      "NLP", "Equities", "The comparison asks whether model complexity adds value after a realistic signal delay."),
     ("Market Microstructure", "When does order-book imbalance lose its signal?",
-     "Uses a simulated limit order book to study how the predictive horizon shifts as displayed depth changes.",
+     "Researchers use a simulated limit order book to study how displayed depth affects signal life.",
      "Simulation", "Equities", "The setup ties the signal horizon to observable execution conditions."),
     ("Portfolio Construction", "Portfolio weights under uncertain transaction costs",
-     "Varying transaction cost estimates tests how sensitivity to turnover affects a constrained allocation.",
+     "Researchers vary transaction cost estimates to see how turnover affects a constrained allocation.",
      "Optimization", "Multi-asset", "It makes trading-cost assumptions explicit in portfolio evaluation."),
     ("Asset Pricing", "A cross-sectional test of liquidity-adjusted factor returns",
-     "Compares factor sorts with and without a liquidity adjustment on generated equity returns.",
+     "Researchers compare factor sorts with and without a liquidity adjustment on generated equity returns.",
      "Empirical asset pricing", "Equities", "The design separates a factor’s paper return from its implementability."),
     ("Derivatives & Volatility", "A simple benchmark for short-dated volatility forecasts",
-     "Tests a family of volatility signals against persistence in synthetic options data.",
+     "Researchers test several volatility signals against persistence in synthetic options data.",
      "Econometrics", "Derivatives", "A simple persistence baseline helps put more complex forecasts in context."),
     ("Macro & Markets", "How changes in rate expectations move the yield curve",
-     "Studies how simulated policy surprises transmit to different tenors of the Treasury curve.",
+     "Researchers study how simulated policy surprises move different tenors of the Treasury curve.",
      "Econometrics", "Fixed income", "The tenor-by-tenor comparison gives the research question a measurable outcome."),
     ("Risk Modeling", "Stress testing correlated portfolio losses",
-     "Uses simulated scenarios to assess sensitivity to changing cross-asset correlations.",
+     "Researchers test how sensitive portfolio losses are to changes in cross-asset correlations.",
      "Simulation", "Multi-asset", "It connects a modeling choice to portfolio loss estimates."),
 ]
 
 VARIANTS = ["A walk-forward comparison", "An event-window study", "A robustness exercise",
             "Evidence from synthetic panels", "A benchmark comparison", "A sensitivity analysis",
             "A regime-by-regime comparison", "An out-of-sample exercise"]
+
+QUESTIONS = {
+    "Machine Learning & AI": "Do language models improve earnings-call signals over sparse text baselines?",
+    "Market Microstructure": "How does displayed depth affect the lifetime of an imbalance signal?",
+    "Portfolio Construction": "How do uncertain trading costs change portfolio weights and turnover?",
+    "Asset Pricing": "How do liquidity adjustments affect cross-sectional factor returns?",
+    "Derivatives & Volatility": "Do short-dated volatility forecasts improve on persistence?",
+    "Macro & Markets": "How do changes in rate expectations affect different Treasury maturities?",
+    "Risk Modeling": "How sensitive are portfolio losses to changes in cross-asset correlation?",
+}
+
+DEMO_FINDINGS = {
+    "Machine Learning & AI": "In the simulated transcripts, the language model's advantage shrinks after a one-day signal delay.",
+    "Market Microstructure": "In the simulated order book, imbalance predicts mid-price changes for fewer updates when displayed depth is thin.",
+}
 
 
 def seed(db, history_start, end, sources):
@@ -57,15 +72,17 @@ def seed(db, history_start, end, sources):
             ident = f"{day}:{idx}"
             variant = VARIANTS[(offset + idx) % len(VARIANTS)]
             title = f"{title} · {variant} ({day:%b %d}, series {idx + 1})"
-            paper = Paper("Synthetic research", ident, title, str(day), f"https://example.org/demo/{day}/{idx}",
+            finding = DEMO_FINDINGS.get(topic, "")
+            paper = Paper("Synthetic research", ident, title, str(day), "",
                           authors=["Demo Research Group"], venue="Synthetic Working Papers",
-                          abstract=summary, status="Published" if (offset + idx) % 3 == 0 else "Preprint",
+                          abstract=" ".join(filter(None, [summary, finding])),
+                          status="Published" if (offset + idx) % 3 == 0 else "Preprint",
                           categories=[topic])
             store_paper(db, paper)
             labels[title] = {"primary_topic": topic, "secondary_topics": [], "methodologies": [method],
-                             "asset_classes": [asset], "research_question": "", "data_types": ["Synthetic data"],
+                             "asset_classes": [asset], "research_question": QUESTIONS[topic], "data_types": ["Synthetic data"],
                              "summary": summary, "applications": [], "relevance": 1.0, "study_type": "Empirical",
-                             "classification": "Synthetic labels", "reason": reason}
+                             "classification": "Synthetic labels", "reason": reason, "demo_finding": finding}
     db.executemany("INSERT INTO coverage VALUES (?,?,?,?,?,?)",
                    [(source, scope, str(history_start), str(end), "complete", now())
                     for source, scope in sources.items()])
@@ -100,8 +117,7 @@ def briefing(papers, news, stats):
         if topic in used:
             continue
         used.add(topic)
-        paper["url"] = ""
-        selected.append({"paper": paper, "reason": paper["reason"]})
+        selected.append({"paper": paper, "reason": paper["reason"], "finding": paper["demo_finding"]})
     research = next((p for p in papers if p["primary_topic"] == "Market Microstructure"), None)
     connections = []
     if research and len(news) >= 2:
@@ -109,9 +125,14 @@ def briefing(papers, news, stats):
         evidence["n"] = {"title": news[1]["title"], "url": ""}
         connections = [{"text": "The illustrative auction proposal and the order-book study both raise a question about how much information traders can infer from displayed liquidity near the close.",
                         "kind": "Plausible thematic connection", "refs": ["p", "n"]}]
+    executive = []
+    for item in selected[:4]:
+        paper = item["paper"]
+        ref = f'p{paper["id"]}'
+        evidence[ref] = {"title": paper["title"], "url": "", "kind": "paper"}
+        executive.append({"label": paper["primary_topic"], "text": paper["summary"], "refs": [ref]})
     result = {
-        "executive": [{"text": f'This synthetic edition follows {len(papers)} papers. The reading list ranges from language-model benchmarks to trading-cost-aware allocation and the behavior of signals at different levels of market depth.',
-                       "refs": ["stats"]}],
+        "executive": executive,
         "highlights": [{"text": "The sample includes work on testing text signals against simple baselines, varying execution assumptions and measuring how rate surprises can travel along the yield curve.",
                         "refs": ["stats"]}],
         "emerging": ([{"text": f'{stats["emerging"][0]["topic"]} registered the largest qualifying share increase in these synthetic windows.',

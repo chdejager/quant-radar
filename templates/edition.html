@@ -31,10 +31,16 @@
   <div class="reading">
     <section id="summary" class="section intro">
       <h2>Executive summary</h2>
-      {% if edition.briefing.executive %}<span class="byline">{{ edition.commentary_label }}</span>
-      {% for item in edition.briefing.executive %}<p class="lead">{{ item.text }}</p>{{ citations(item, edition.evidence) }}{% endfor %}
-      {% else %}<p class="lead">{{ edition.current_count }} relevant {{ 'paper' if edition.current_count == 1 else 'papers' }} in the reporting week.</p>
-      <p class="muted">Generated commentary is unavailable for this edition.</p>{% endif %}
+      <p class="briefing-period"><strong>{{ edition.current_count }} {{ 'paper' if edition.current_count == 1 else 'papers' }} reviewed</strong> · {{ edition.start | human_range(edition.end) }}</p>
+      {% if edition.briefing.executive %}
+      <span class="byline">{{ edition.commentary_label }}</span>
+      <ul class="briefing-themes">
+        {% for item in edition.briefing.executive %}
+        <li><strong>{{ item.label | default('Edition overview') }}</strong> {{ item.text }}{{ citations(item, edition.evidence) }}</li>
+        {% endfor %}
+      </ul>
+      {% endif %}
+      {% if not edition.briefing.picks and not edition.demo %}<p class="muted">Generated commentary is unavailable for this edition.</p>{% endif %}
     </section>
 
     <section id="activity" class="section">
@@ -93,7 +99,7 @@
 
     <section id="papers" class="section">
       <div class="section-heading"><h2>Papers worth reading</h2><a href="{{ root }}library.html">Research library</a></div>
-      {% for item in edition.selected %}{{ paper_card(item.paper, item.reason) }}
+      {% for item in edition.selected %}{{ paper_card(item.paper, selection=item) }}
       {% else %}<p class="muted">No eligible papers were available for this week.</p>{% endfor %}
     </section>
 
@@ -112,6 +118,9 @@
       {% for source, state in edition.context_coverage.items() %}<dt>{{ source }}</dt><dd>{{ state }}</dd>{% endfor %}
       </dl>
       {% if edition.analytics.coverage_changed %}<p class="muted">Source configurations changed during the stored history. Periods without the current scope are marked partial.</p>{% endif %}
+      {% if edition.analytics.weekly[-1].modes | length > 1 %}
+      <p class="muted">The reporting week combines AI classifications with metadata rules. Comparisons that require a consistent classification method exclude this week.</p>
+      {% endif %}
       <p class="muted">{% for mode, count in edition.analytics.classifications.items() %}{{ count }} papers via {{ mode }}{% if not loop.last %} · {% endif %}{% endfor %}</p>
     </section>
   </div>
