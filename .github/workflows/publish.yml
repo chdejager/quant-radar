@@ -1,0 +1,111 @@
+name: Publish QuantRadar
+
+on:
+  schedule:
+    - cron: '27 15 * * 1'
+  workflow_dispatch:
+    inputs:
+      no_llm:
+        description: Skip OpenAI calls for this run
+        type: boolean
+        default: false
+
+concurrency:
+  group: quantradar-publication
+  cancel-in-progress: false
+
+jobs:
+  build:
+    if: github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    permissions:
+      contents: write
+      pages: read
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+          cache: pip
+      - run: python -m pip install -r requirements.txt
+      - run: python -m pytest -q
+      - uses: actions/configure-pages@v6
+
+      - name: Restore encrypted SQLite state
+        env:
+          QR_STATE_KEY: ${{ secrets.QR_STATE_KEY }}
+        run: |
+          : "${QR_STATE_KEY:?Add QR_STATE_KEY to Actions secrets}"
+          ref=refs/heads/quantradar-state
+          state_dir="$RUNNER_TEMP/quantradar-state"
+          mkdir -p data
+          remote_ref="$(git ls-remote origin "$ref")"
+          if [[ -n "$remote_ref" ]]; then
+            git fetch --no-tags origin "$ref"
+            git worktree add --detach "$state_dir" FETCH_HEAD
+            gpg --batch --yes --pinentry-mode loopback --passphrase-fd 0 \
+              --output data/quantradar.sqlite3 --decrypt "$state_dir/state.sqlite3.gpg" <<< "$QR_STATE_KEY"
+            python -c 'import sqlite3; db = sqlite3.connect("data/quantradar.sqlite3"); assert db.execute("PRAGMA quick_check").fetchall() == [("ok",)]'
+          else
+            git worktree add --detach "$state_dir" HEAD
+            git -C "$state_dir" switch --orphan quantradar-state
+          fi
+
+      - name: Build the weekly edition
+        env:
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          OPENAI_MODEL: ${{ vars.OPENAI_MODEL }}
+          OPENALEX_API_KEY: ${{ secrets.OPENALEX_API_KEY }}
+          FRED_API_KEY: ${{ secrets.FRED_API_KEY }}
+          CONTACT_EMAIL: ${{ secrets.CONTACT_EMAIL }}
+          SKIP_LLM: ${{ inputs.no_llm }}
+        run: |
+          args=()
+          if [[ "$SKIP_LLM" == true ]]; then args+=(--no-llm); fi
+          python main.py "${args[@]}"
+          test -s dist/index.html
+
+      - name: Save encrypted state for the next run
+        env:
+          QR_STATE_KEY: ${{ secrets.QR_STATE_KEY }}
+        run: |
+          state_dir="$RUNNER_TEMP/quantradar-state"
+          snapshot="$RUNNER_TEMP/quantradar-snapshot.sqlite3"
+          python - "$snapshot" <<'PYTHON'
+          import sqlite3
+          import sys
+          from contextlib import closing
+
+          with closing(sqlite3.connect("data/quantradar.sqlite3")) as source, \
+               closing(sqlite3.connect(sys.argv[1])) as snapshot:
+              source.backup(snapshot)
+              snapshot.execute("DELETE FROM fetches")
+              snapshot.commit()
+              snapshot.execute("VACUUM")
+          PYTHON
+          gpg --batch --yes --pinentry-mode loopback --passphrase-fd 0 \
+            --cipher-algo AES256 --compress-algo zlib --output "$state_dir/state.sqlite3.gpg" \
+            --symmetric "$snapshot" <<< "$QR_STATE_KEY"
+          git -C "$state_dir" add state.sqlite3.gpg
+          git -C "$state_dir" -c user.name='github-actions[bot]' \
+            -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
+            commit -m "Persist QuantRadar state for run $GITHUB_RUN_ID"
+          git -C "$state_dir" push origin HEAD:refs/heads/quantradar-state
+
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: dist
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/deploy-pages@v5
+        id: deployment

@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="QuantRadar tracks quantitative finance research and its connections to financial markets.">
+  <meta name="color-scheme" content="light">
+  <title>{{ title }}{% if title != 'QuantRadar' %} · QuantRadar{% endif %}</title>
+  <link rel="stylesheet" href="{{ root }}assets/css/site.css">
+  {% if charts %}<script defer src="{{ root }}assets/js/plotly.min.js"></script>{% endif %}
+  <script defer src="{{ root }}assets/js/site.js"></script>
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="masthead">
+    <div class="wrap mast-inner">
+      <a class="brand" href="{{ root }}index.html"><span class="mark" aria-hidden="true"><i></i><i></i><i></i></span>Quant<span>Radar</span></a>
+      <nav aria-label="Main navigation">
+        {% for key, label, path in navigation %}
+        <a href="{{ root }}{{ path }}"{% if active == key %} aria-current="page"{% endif %}>{{ label }}</a>
+        {% endfor %}
+      </nav>
+    </div>
+  </header>
+  <main id="main">
+  {% if edition.demo %}<aside class="demo"><div class="wrap"><strong>Demo edition</strong><span>All papers, figures, market observations and news examples are synthetic.</span></div></aside>{% endif %}
+  {% block body %}{% endblock %}
+  </main>
+  <footer class="footer">
+    <div class="wrap foot-inner">
+      <div><a class="brand" href="{{ root }}index.html">Quant<span>Radar</span></a>
+      <p>A weekly publication on quantitative finance research.</p></div>
+      <nav aria-label="Footer"><a href="{{ root }}methodology.html">Methodology</a><a href="{{ root }}about.html">About</a></nav>
+    </div>
+  </footer>
+</body>
+</html>

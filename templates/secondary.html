@@ -1,0 +1,61 @@
+{% extends "base.html" %}
+{% from "macros.html" import chart, period_table, count_table, paper_card %}
+{% block body %}
+<div class="wrap page">
+  <header class="page-heading"><p class="kicker">{{ eyebrow }}</p><h1>{{ title }}</h1><p class="dek">{{ description }}</p></header>
+  {% if active == 'library' %}
+  <div class="filters" id="library-controls" hidden>
+    <label>Search papers<input id="search" type="search" placeholder="Title, author, method…"></label>
+    <label>Primary topic<select id="topic"><option value="">All topics</option>{% for topic in topics %}<option>{{ topic }}</option>{% endfor %}</select></label>
+    <label>Publication status<select id="status"><option value="">All statuses</option><option>Preprint</option><option>Published</option></select></label>
+  </div>
+  <p class="muted" id="library-count" aria-live="polite">{{ papers | length }} papers{% if capped %} · Most recent records{% endif %}</p>
+  <div id="library">{% for paper in papers %}{{ paper_card(paper, library=true) }}{% endfor %}</div>
+  <nav class="pager" aria-label="Library pagination" hidden><button type="button" id="prev">Previous</button><span id="page-number"></span><button type="button" id="next">Next</button></nav>
+  {% elif active == 'trends' %}
+  <section class="section"><h2>Weekly research activity</h2><p class="muted">Muted bars mark partial periods. The four-week average omits windows with coverage gaps or mixed classification methods.</p>
+    {{ chart('trend-week', 'Weekly publication counts', charts.weekly) }}{{ period_table(edition.analytics.weekly, 'Weekly publication counts') }}</section>
+  <section class="section"><h2>Monthly research activity</h2>{{ chart('trend-month', 'Monthly publication counts', charts.monthly) }}{{ period_table(edition.analytics.monthly, 'Monthly publication counts') }}</section>
+  <section class="section"><h2>Primary-topic share</h2><p class="muted">The five most represented topics. Gaps indicate incomplete or empty weeks.</p>
+    {{ chart('trend-shares', 'Weekly topic shares', charts.shares) }}<details class="data-details"><summary>View topic-share data</summary>
+    <div class="table-region" role="region" aria-label="Weekly topic shares" tabindex="0"><table><thead><tr><th scope="col">Week of</th>{% for topic in leading %}<th scope="col">{{ topic }}</th>{% endfor %}</tr></thead><tbody>
+    {% for row in edition.analytics.weekly %}<tr><th scope="row">{{ row.start | human_date }}</th>{% for topic in leading %}<td>{{ '%.1f%%' | format(row.share[topic] * 100) if not row.partial and row.share[topic] is not none else '—' }}</td>{% endfor %}</tr>{% endfor %}
+    </tbody></table></div></details></section>
+  <section class="section"><h2>Research breakdown</h2>
+    <p class="muted">Methods and asset classes can have multiple labels per paper. Labels are available for LLM-classified and demo records.</p>
+    <div class="breakdown">
+    {% for key, label in [('topics','Primary topics'),('methods','Methodologies'),('assets','Asset classes'),('statuses','Publication status')] %}
+    <div><h3>{{ label }}</h3>{{ count_table(edition.analytics[key], label) }}</div>
+    {% endfor %}
+    </div></section>
+  {% elif active == 'archive' %}
+  <ol class="archive">{% for item in editions %}<li>
+    <a href="editions/{{ item.end }}.html">{{ item.start | human_range(item.end) }}</a>
+    <span>{{ item.current_count }} papers{% if item.demo %} · Synthetic demo{% endif %}</span>
+  </li>{% endfor %}</ol>
+  {% elif active == 'methodology' %}
+  <section class="section"><h2>Research collection</h2>
+    <p>QuantRadar collects arXiv quantitative finance preprints and adjacent papers, OpenAlex search results, and Crossref metadata for selected journals. The reporting date is the earliest observed publication or preprint date. DOI, arXiv ID, title matches and explicit preprint relationships link versions.</p>
+    <ul class="source-links"><li><a href="https://info.arxiv.org/help/api/user-manual.html">arXiv API</a></li><li><a href="https://help.openalex.org/api/">OpenAlex API</a></li><li><a href="https://www.crossref.org/documentation/retrieve-metadata/rest-api/">Crossref REST API</a></li></ul>
+  </section>
+  <section class="section"><h2>Classification</h2>
+    <p>A fixed taxonomy assigns one primary topic and optional secondary topics. Where available, AI reads the title and abstract to produce a plain-language summary and label the paper’s methods and asset classes. In the absence of a current AI classification, metadata rules use topic phrases, arXiv categories and curated venues. Some papers have no accessible abstract.</p>
+  </section>
+  <section class="section"><h2>Publication counts and comparisons</h2>
+    <p>Weeks run Monday through Sunday. Topic share divides the primary-topic count by the total relevant paper count. Emerging topics are ranked by percentage-point gain across the latest two four-week windows with sufficient counts, complete scope coverage and one consistent classification method. Partial periods are marked in charts and tables.</p>
+    <p>Search terms, source coverage and indexing delays affect the sample. Near-duplicate titles may escape matching, and distinct papers with identical normalized titles can merge. Classification can mislabel papers or miss context outside the abstract. New and revised records can change historical trend pages. Published editions retain a snapshot.</p>
+  </section>
+  <section class="section"><h2>Markets and editorial synthesis</h2>
+    <p>Market changes use the latest observation available at each cutoff. A stale observation is over seven calendar days old. Some third-party indicators link to FRED for values. News coverage reflects public feed entries still available on collection day.</p>
+    <p>Generated commentary cites supplied sources and labels thematic links and hypotheses. Research proposals are starting points for investigation. Read the underlying sources before relying on any interpretation.</p>
+    <ul class="source-links"><li><a href="https://fred.stlouisfed.org/">FRED</a></li><li><a href="https://www.federalreserve.gov/feeds/feeds.htm">Federal Reserve feeds</a></li><li><a href="https://www.sec.gov/newsroom">SEC newsroom</a></li><li><a href="https://www.bis.org/press/index.htm">BIS releases</a></li></ul>
+  </section>
+  {% else %}
+  <section class="section"><h2>What we cover</h2>
+    <p>QuantRadar follows work on systematic investing, asset pricing, portfolios, market microstructure, derivatives, machine learning, risk and macro-financial relationships. Each edition brings publication trends, selected papers and recent market developments together.</p>
+    <h2>Who it’s for</h2>
+    <p>The publication is intended for quantitative researchers, systematic investors, finance students and anyone following quantitative finance. The research library links directly to available source records.</p>
+  </section>
+  {% endif %}
+</div>
+{% endblock %}

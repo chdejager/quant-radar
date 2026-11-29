@@ -1,0 +1,12 @@
+history_days: 183
+incremental_overlap_days: 7
+relevance_threshold: 0.65
+min_topic_count: 4
+min_period_papers: 15
+library_limit: 3000
+llm:
+  model: gpt-5.4-mini
+  papers_per_run: 200
+  max_run_tokens: 1100000
+  classification_output_tokens: 550
+  briefing_output_tokens: 3200

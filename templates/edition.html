@@ -1,0 +1,119 @@
+{% extends "base.html" %}
+{% from "macros.html" import chart, citations, period_table, count_table, paper_card %}
+{% block body %}
+<section class="hero">
+  <div class="wrap hero-grid">
+    <div>
+      <p class="kicker">The weekly briefing</p>
+      <h1>Quantitative research<br class="desktop"> in focus.</h1>
+      <p class="dek">What researchers are studying, how the field is changing, and where new ideas meet the markets.</p>
+    </div>
+    <div class="issue">
+      <span class="label">Reporting week</span>
+      <strong>{{ edition.start | human_range(edition.end) }}</strong>
+      <span>Updated {{ edition.updated | human_timestamp }}</span>
+      <a href="{{ root }}archive.html">Browse editions</a>
+    </div>
+  </div>
+</section>
+
+<div class="wrap reading-grid">
+  <aside class="contents">
+    <nav aria-label="In this edition">
+      <p class="label">In this edition</p>
+      <a href="#summary">Executive summary</a><a href="#activity">Research activity</a>
+      <a href="#topics">Trending topics</a><a href="#markets">Market overview</a>
+      <a href="#connections">Research meets markets</a><a href="#papers">Papers worth reading</a>
+      <a href="#opportunities">Research opportunities</a><a href="#sources">Sources and coverage</a>
+    </nav>
+  </aside>
+
+  <div class="reading">
+    <section id="summary" class="section intro">
+      <h2>Executive summary</h2>
+      {% if edition.briefing.executive %}<span class="byline">{{ edition.commentary_label }}</span>
+      {% for item in edition.briefing.executive %}<p class="lead">{{ item.text }}</p>{{ citations(item, edition.evidence) }}{% endfor %}
+      {% else %}<p class="lead">{{ edition.current_count }} relevant {{ 'paper' if edition.current_count == 1 else 'papers' }} in the reporting week.</p>
+      <p class="muted">Generated commentary is unavailable for this edition.</p>{% endif %}
+    </section>
+
+    <section id="activity" class="section">
+      <div class="section-heading"><div><h2>Research activity</h2><p class="muted">New papers by publication week · last 12 weeks</p></div><a href="{{ root }}trends.html">Explore trends</a></div>
+      <div class="metrics">
+        <div><strong>{{ edition.current_count }}</strong><span>Papers this week</span></div>
+        <div><strong>{{ edition.analytics.total }}</strong><span>Papers in analysis window</span></div>
+        <div><strong>{{ edition.analytics.topics | length }}</strong><span>Primary topics represented</span></div>
+      </div>
+      {{ chart('activity-chart', 'Weekly paper counts and four-week average', charts.weekly) }}
+      {{ period_table(edition.analytics.weekly[-12:], 'Weekly research activity') }}
+      {% if edition.briefing.highlights %}<h3>Academic research highlights</h3>
+      {% for item in edition.briefing.highlights %}<p>{{ item.text }}</p>{{ citations(item, edition.evidence) }}{% endfor %}{% endif %}
+    </section>
+
+    <section id="topics" class="section">
+      <div class="section-heading"><div><h2>Trending research topics</h2><p class="muted">Primary-topic share across the latest two four-week windows</p></div></div>
+      {% if edition.analytics.emerging %}
+      <ul class="topic-list">{% for item in edition.analytics.emerging[:5] %}
+        <li><div><strong>{{ item.topic }}</strong><span>{{ '%.1f%%' | format(item.before_share * 100) }} to {{ '%.1f%%' | format(item.after_share * 100) }} · {{ item.after }} papers in the latest window</span></div><b>+{{ '%.1f' | format(item.change_pp) }} pp</b></li>
+      {% endfor %}</ul>
+      {% else %}<p class="muted">No rising topic met the observation and comparable coverage criteria for this edition.</p>{% endif %}
+      {% if edition.analytics.topics %}
+      {{ chart('topics-chart', 'Most represented primary topics in the analysis window', charts.topics) }}
+      <details class="data-details"><summary>View topic counts</summary>{{ count_table(edition.analytics.topics, 'Primary topic') }}</details>
+      {% endif %}
+      {% for item in edition.briefing.emerging %}<p>{{ item.text }}</p>{{ citations(item, edition.evidence) }}{% endfor %}
+    </section>
+
+    <section id="markets" class="section">
+      <h2>Financial market overview</h2>
+      {% if edition.markets %}
+      <div class="table-region" role="region" aria-label="Market indicators" tabindex="0"><table>
+        <thead><tr><th scope="col">Indicator</th><th scope="col">Level</th><th scope="col">1 week</th><th scope="col">1 month</th><th scope="col">Observation</th></tr></thead>
+        <tbody>{% for item in edition.markets %}<tr>
+          <th scope="row">{% if item.url %}<a href="{{ item.url }}">{{ item.name }}</a>{% else %}{{ item.name }}{% endif %}</th>
+          <td>{{ ('{:,.2f}'.format(item.value) ~ ' ' ~ item.unit) if item.value is not none else '—' }}</td>
+          <td>{{ ('%+.2f' | format(item.week) ~ ' ' ~ item.change_unit) if item.week is not none else '—' }}</td>
+          <td>{{ ('%+.2f' | format(item.month) ~ ' ' ~ item.change_unit) if item.month is not none else '—' }}</td>
+          <td>{{ (item.observed | human_date) ~ (' · stale' if item.state == 'Stale' else '') if item.observed else item.state }}</td>
+        </tr>{% endfor %}</tbody>
+      </table></div>
+      <p class="muted">Changes compare the latest eligible observations at each period cutoff. Rates are measured in percentage points (pp).</p>
+      {% else %}<p class="muted">Market observations are unavailable.</p>{% endif %}
+      {% if edition.news %}<h3>Developments to follow</h3><ul class="news-list">{% for item in edition.news %}
+      <li>{% if item.url %}<a href="{{ item.url }}">{{ item.title }}</a>{% else %}{{ item.title }}{% endif %}<span>{{ item.source }} · {{ item.published | human_date }}{% if item.tags %} · {{ item.tags | join(', ') }}{% endif %}</span></li>
+      {% endfor %}</ul>{% endif %}
+    </section>
+
+    <section id="connections" class="section">
+      <h2>Research meets markets</h2>
+      {% for item in edition.briefing.connections %}
+      <article class="entry"><p class="label">{{ item.kind }}</p><p>{{ item.text }}</p>{{ citations(item, edition.evidence) }}</article>
+      {% else %}<p class="muted">No synthesis is available for this edition.</p>{% endfor %}
+    </section>
+
+    <section id="papers" class="section">
+      <div class="section-heading"><h2>Papers worth reading</h2><a href="{{ root }}library.html">Research library</a></div>
+      {% for item in edition.selected %}{{ paper_card(item.paper, item.reason) }}
+      {% else %}<p class="muted">No eligible papers were available for this week.</p>{% endfor %}
+    </section>
+
+    <section id="opportunities" class="section">
+      <h2>Research opportunities</h2>
+      {% for item in edition.briefing.opportunities %}
+      <article class="entry"><h3>{{ item.question }}</h3><p>{{ item.approach }}</p>{{ citations(item, edition.evidence) }}</article>
+      {% else %}<p class="muted">No research proposals are available for this edition.</p>{% endfor %}
+    </section>
+
+    <section id="sources" class="section">
+      <div class="section-heading"><h2>Sources and coverage</h2><a href="{{ root }}methodology.html">Read the methodology</a></div>
+      <p>Research window begins {{ edition.history_start | human_date }}. Counts use one primary topic per relevant paper.</p>
+      <dl class="coverage">
+      {% for source, state in edition.analytics.coverage.items() %}<dt>{{ source }}</dt><dd>{{ state }}</dd>{% endfor %}
+      {% for source, state in edition.context_coverage.items() %}<dt>{{ source }}</dt><dd>{{ state }}</dd>{% endfor %}
+      </dl>
+      {% if edition.analytics.coverage_changed %}<p class="muted">Source configurations changed during the stored history. Periods without the current scope are marked partial.</p>{% endif %}
+      <p class="muted">{% for mode, count in edition.analytics.classifications.items() %}{{ count }} papers via {{ mode }}{% if not loop.last %} · {% endif %}{% endfor %}</p>
+    </section>
+  </div>
+</div>
+{% endblock %}

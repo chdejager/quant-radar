@@ -1,0 +1,49 @@
+{% macro chart(id, label, spec) %}
+<div class="chart" data-chart="{{ id }}" role="group" aria-label="{{ label }}"><p class="muted">The data table below is available without interactive charts.</p></div>
+<script type="application/json" id="{{ id }}">{{ spec | tojson }}</script>
+{% endmacro %}
+
+{% macro citations(item, evidence) %}
+{% if item.refs %}<ul class="citations" aria-label="Sources">
+{% for ref in item.refs %}{% set source = evidence[ref] %}
+<li>{% if source.url %}<a href="{{ source.url }}">{{ source.title }}</a>{% else %}{{ source.title }}{% endif %}</li>
+{% endfor %}</ul>{% endif %}
+{% endmacro %}
+
+{% macro period_table(rows, caption) %}
+<details class="data-details">
+  <summary>View data table</summary>
+  <div class="table-region" role="region" aria-label="{{ caption }}" tabindex="0"><table>
+    <caption>{{ caption }}</caption>
+    <thead><tr><th scope="col">Period start</th><th scope="col">Papers</th>{% if rows and 'rolling' in rows[0] %}<th scope="col">Four-week average</th>{% endif %}<th scope="col">Coverage</th></tr></thead>
+    <tbody>{% for row in rows %}<tr><td>{{ row.start | human_date }}</td><td>{{ row.count }}</td>{% if 'rolling' in row %}<td>{{ '%.1f' | format(row.rolling) if row.rolling is not none else '—' }}</td>{% endif %}<td>{{ ('Partial · ' ~ row.missing | join(', ')) if row.missing else ('Partial period' if row.partial else 'Complete') }}</td></tr>{% endfor %}</tbody>
+  </table></div>
+</details>
+{% endmacro %}
+
+{% macro count_table(rows, heading) %}
+{% if rows %}
+<div class="table-region" role="region" aria-label="{{ heading }}" tabindex="0"><table><thead><tr><th scope="col">{{ heading }}</th><th scope="col">Papers</th></tr></thead>
+<tbody>{% for name, count in rows.items() %}<tr><td>{{ name }}</td><td>{{ count }}</td></tr>{% endfor %}</tbody></table></div>
+{% else %}<p class="muted">No labels available.</p>{% endif %}
+{% endmacro %}
+
+{% macro paper_card(paper, reason='', library=false) %}
+<article class="paper"{% if library %} data-paper data-topic="{{ paper.primary_topic }}" data-status="{{ paper.status }}"{% endif %}>
+  <div class="paper-meta"><span class="label">{{ paper.primary_topic }}</span><span>{{ paper.status }} · <time datetime="{{ paper.published }}">{{ paper.published | human_date }}</time></span></div>
+  <h3>{% if paper.url %}<a href="{{ paper.url }}">{{ paper.title }}</a>{% else %}{{ paper.title }}{% endif %}</h3>
+  <p class="authors">{{ paper.authors | join(', ') or 'Authors unavailable' }}{% if paper.venue %} · {{ paper.venue }}{% endif %}</p>
+  {% if paper.summary %}<p>{{ paper.summary }}</p>{% endif %}
+  {% if reason %}<p class="reading-note"><strong>Why read it</strong> {{ reason }}</p>{% endif %}
+  {% if library %}
+    <p class="muted">{{ paper.classification }} · {{ paper.sources | join(', ') }}{% if paper.study_type != 'Unclear' %} · {{ paper.study_type }}{% endif %}</p>
+    {% if paper.secondary_topics or paper.methodologies or paper.asset_classes or paper.research_question or paper.applications or paper.data_types %}
+    <details><summary>Research details</summary><dl class="paper-details">
+      {% for key, title in [('secondary_topics','Secondary topics'),('methodologies','Methods'),('asset_classes','Asset classes'),('data_types','Data'),('research_question','Research question'),('applications','Potential applications')] %}
+      {% if paper[key] %}<dt>{{ title }}</dt><dd>{{ paper[key] if paper[key] is string else paper[key] | join(', ') }}</dd>{% endif %}
+      {% endfor %}
+    </dl></details>
+    {% endif %}
+  {% endif %}
+</article>
+{% endmacro %}
